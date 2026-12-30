@@ -3,8 +3,6 @@
 package tresor
 
 import (
-	"bytes"
-	"compress/gzip"
 	"crypto/cipher"
 	"encoding/binary"
 	"encoding/json"
@@ -92,8 +90,8 @@ func NewReadOnlyFS(containerPath, password string, cacheSize int64) (*readOnlyFS
 		return nil, fmt.Errorf("parse index: %w", err)
 	}
 
-	if fs.index.ChunkSize == 0 {
-		return nil, errors.New("invalid chunk size in index")
+	if err := validateChunkSize(fs.index.ChunkSize); err != nil {
+		return nil, err
 	}
 
 	fs.chunkSize = fs.index.ChunkSize
@@ -565,7 +563,7 @@ func (fs *readOnlyFS) readDecryptedFileData(entry *archiveEntry, offset, length 
 
 		// Decompress if needed - decompress without lock
 		if entry.Compressed {
-			finalData, err = fs.decompressData(restoredData)
+			finalData, err = fs.decompressData(restoredData, entry.Size)
 			if err != nil {
 				return nil, err
 			}
@@ -589,18 +587,10 @@ func (fs *readOnlyFS) readDecryptedFileData(entry *archiveEntry, offset, length 
 	return finalData[offset:end], nil
 }
 
-func (*readOnlyFS) decompressData(restoredData []byte) ([]byte, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(restoredData))
-	if err != nil {
-		return nil, fmt.Errorf("create gzip reader: %w", err)
-	}
-	decompressed, err := io.ReadAll(zr)
-	closeErr := zr.Close()
+func (*readOnlyFS) decompressData(restoredData []byte, expectedSize int64) ([]byte, error) {
+	decompressed, err := gunzipLimited(restoredData, expectedSize)
 	if err != nil {
 		return nil, fmt.Errorf("decompress: %w", err)
-	}
-	if closeErr != nil {
-		return nil, fmt.Errorf("close gzip reader: %w", closeErr)
 	}
 	return decompressed, nil
 }

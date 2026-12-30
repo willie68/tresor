@@ -143,7 +143,24 @@ func progressf(w io.Writer, format string, args ...any) {
 	fmt.Fprintf(w, format+"\n", args...)
 }
 
+func validateKDFParams(hdr containerHeader) error {
+	if hdr.KDFMemoryKB != kdfMemoryKB || hdr.KDFTime != kdfIterations || hdr.KDFThreads != kdfParallelism {
+		return fmt.Errorf("invalid KDF parameters")
+	}
+	return nil
+}
+
+func validateChunkSize(size uint32) error {
+	if size != chunkSize {
+		return errors.New("invalid chunk size in index")
+	}
+	return nil
+}
+
 func buildAEAD(password string, hdr containerHeader) (cipher.AEAD, error) {
+	if err := validateKDFParams(hdr); err != nil {
+		return nil, err
+	}
 	key := argon2.IDKey([]byte(password), hdr.Salt[:], hdr.KDFTime, hdr.KDFMemoryKB, hdr.KDFThreads, keySize)
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -212,6 +229,9 @@ func readHeader(r io.Reader) (containerHeader, error) {
 	}
 	if _, err := io.ReadFull(r, hdr.Salt[:]); err != nil {
 		return containerHeader{}, fmt.Errorf("read salt: %w", err)
+	}
+	if err := validateKDFParams(hdr); err != nil {
+		return containerHeader{}, err
 	}
 	return hdr, nil
 }

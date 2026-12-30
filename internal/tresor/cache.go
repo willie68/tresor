@@ -1,14 +1,11 @@
 package tresor
 
-import "time"
-
 // this is a configurable Filecache implementation that can be used to cache decrypted files in memory or on disk. It is used to speed up access to frequently accessed files and reduce the number of decryption operations.
 
 type cacheEntry struct {
-	data     []byte
-	size     int64
-	created  time.Time
-	accessed time.Time
+	data []byte
+	size int64
+	seq  uint64 // monotonic access order for LRU eviction
 }
 
 type FileCache struct {
@@ -16,6 +13,12 @@ type FileCache struct {
 	maxSize int64 // maximum size of the cache in bytes
 	size    int64 // total size of all cached files
 	active  bool  // indicates if the cache is active
+	tick    uint64
+}
+
+func (fc *FileCache) nextSeq() uint64 {
+	fc.tick++
+	return fc.tick
 }
 
 func NewFileCache(maxSize int64) *FileCache {
@@ -46,7 +49,7 @@ func (fc *FileCache) Get(path string) ([]byte, bool) {
 	if !exists {
 		return nil, false
 	}
-	entry.accessed = time.Now()
+	entry.seq = fc.nextSeq()
 	return entry.data, true
 }
 
@@ -55,10 +58,9 @@ func (fc *FileCache) Set(path string, data []byte) {
 		return
 	}
 	fc.cache[path] = &cacheEntry{
-		data:     data,
-		size:     int64(len(data)),
-		created:  time.Now(),
-		accessed: time.Now(),
+		data: data,
+		size: int64(len(data)),
+		seq:  fc.nextSeq(),
 	}
 	fc.recalculateSize()
 	if fc.maxSize > 0 && fc.size > fc.maxSize {
@@ -105,11 +107,11 @@ func (fc *FileCache) evict() {
 	for fc.size > fc.maxSize {
 		// Find the least recently accessed entry
 		var oldestKey string
-		var oldestAccess time.Time
+		var oldestSeq uint64
 		for key, entry := range fc.cache {
-			if oldestKey == "" || entry.accessed.Before(oldestAccess) {
+			if oldestKey == "" || entry.seq < oldestSeq {
 				oldestKey = key
-				oldestAccess = entry.accessed
+				oldestSeq = entry.seq
 			}
 		}
 		if oldestKey == "" {

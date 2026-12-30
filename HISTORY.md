@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.16.0 (2026-12-30)
+- Security: reject unauthenticated KDF header values before Argon2
+- Security: bound gzip restore/mount output to the declared file size
+- Security: accept only the v1 chunk size from the container index
+- Password sources: `--password-stdin`, `--password-file`, `TRESOR_PASSWORD`; `--password` is deprecated and warns
+- Update Go to 1.27.5 and refresh dependencies
+- Tests for extract, decrypt/restore hardening, FUSE read-only behavior, and CLI password handling
+- Remove unused legacy encrypt/writer helpers
+- Fix flaky LRU cache eviction by using a monotonic sequence instead of wall-clock time
+
 ## v0.15.1 (2026-08-26)
 - GoReleaser config: replace deprecated `archives.builds` / `format_overrides.format` with `ids` / `formats`
 

@@ -2,6 +2,7 @@ package tresor
 
 import (
 	"bytes"
+	"compress/gzip"
 	crand "crypto/rand"
 	"encoding/json"
 	"errors"
@@ -622,9 +623,9 @@ func TestHeaderRoundTrip(t *testing.T) {
 	h := containerHeader{
 		Magic:       headerMagic,
 		Version:     containerVersion,
-		KDFMemoryKB: 1024,
-		KDFTime:     2,
-		KDFThreads:  1,
+		KDFMemoryKB: kdfMemoryKB,
+		KDFTime:     kdfIterations,
+		KDFThreads:  kdfParallelism,
 	}
 	copy(h.Salt[:], []byte("0123456789abcdef"))
 
@@ -641,6 +642,171 @@ func TestHeaderRoundTrip(t *testing.T) {
 	if decoded != h {
 		t.Fatalf("header mismatch: got %+v want %+v", decoded, h)
 	}
+}
+
+func TestReadHeaderRejectsInvalidKDFParams(t *testing.T) {
+	valid := containerHeader{
+		Magic:       headerMagic,
+		Version:     containerVersion,
+		KDFMemoryKB: kdfMemoryKB,
+		KDFTime:     kdfIterations,
+		KDFThreads:  kdfParallelism,
+	}
+	copy(valid.Salt[:], []byte("0123456789abcdef"))
+
+	cases := []struct {
+		name   string
+		mutate func(*containerHeader)
+	}{
+		{name: "memory too high", mutate: func(h *containerHeader) { h.KDFMemoryKB = kdfMemoryKB * 2 }},
+		{name: "memory too low", mutate: func(h *containerHeader) { h.KDFMemoryKB = 1024 }},
+		{name: "time too high", mutate: func(h *containerHeader) { h.KDFTime = 1000 }},
+		{name: "threads zero", mutate: func(h *containerHeader) { h.KDFThreads = 0 }},
+		{name: "threads mismatch", mutate: func(h *containerHeader) { h.KDFThreads = 1 }},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := valid
+			tc.mutate(&h)
+			buf := &bytes.Buffer{}
+			if err := writeHeader(buf, h); err != nil {
+				t.Fatalf("write header: %v", err)
+			}
+			_, err := readHeader(bytes.NewReader(buf.Bytes()))
+			if err == nil {
+				t.Fatal("expected invalid KDF parameters error")
+			}
+			if !strings.Contains(err.Error(), "invalid KDF parameters") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestBuildAEADRejectsInvalidKDFParams(t *testing.T) {
+	hdr := containerHeader{
+		Magic:       headerMagic,
+		Version:     containerVersion,
+		KDFMemoryKB: kdfMemoryKB * 2,
+		KDFTime:     kdfIterations,
+		KDFThreads:  kdfParallelism,
+	}
+	_, err := buildAEAD("secret", hdr)
+	if err == nil {
+		t.Fatal("expected invalid KDF parameters error")
+	}
+	if !strings.Contains(err.Error(), "invalid KDF parameters") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestDecryptRejectsInvalidKDFParams(t *testing.T) {
+	tempDir := t.TempDir()
+	containerPath := filepath.Join(tempDir, "bad.tre")
+
+	hdr := containerHeader{
+		Magic:       headerMagic,
+		Version:     containerVersion,
+		KDFMemoryKB: 1 << 30, // would request 1 TiB from Argon2 if accepted
+		KDFTime:     kdfIterations,
+		KDFThreads:  kdfParallelism,
+	}
+	copy(hdr.Salt[:], []byte("0123456789abcdef"))
+
+	f, err := os.Create(containerPath)
+	if err != nil {
+		t.Fatalf("create container: %v", err)
+	}
+	if err := writeHeader(f, hdr); err != nil {
+		_ = f.Close()
+		t.Fatalf("write header: %v", err)
+	}
+	if err := writeFooter(f, containerFooter{Magic: footerMagic, IndexOffset: uint64(headerSize), IndexLength: 16}); err != nil {
+		_ = f.Close()
+		t.Fatalf("write footer: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("close container: %v", err)
+	}
+
+	err = Decrypt(DecryptOptions{
+		Password:      "secret",
+		ContainerPath: containerPath,
+	})
+	if err == nil {
+		t.Fatal("expected decrypt to reject invalid KDF parameters")
+	}
+	if !strings.Contains(err.Error(), "invalid KDF parameters") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestValidateChunkSize(t *testing.T) {
+	if err := validateChunkSize(chunkSize); err != nil {
+		t.Fatalf("expected default chunk size to pass: %v", err)
+	}
+	for _, size := range []uint32{0, 1, chunkSize - 1, chunkSize + 1, 1 << 20} {
+		if err := validateChunkSize(size); err == nil {
+			t.Fatalf("expected chunk size %d to be rejected", size)
+		}
+	}
+}
+
+func TestGunzipLimited(t *testing.T) {
+	original := bytes.Repeat([]byte("ABCDEFGH"), 256)
+	var compressed bytes.Buffer
+	zw := gzip.NewWriter(&compressed)
+	if _, err := zw.Write(original); err != nil {
+		t.Fatalf("gzip write: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("gzip close: %v", err)
+	}
+
+	got, err := gunzipLimited(compressed.Bytes(), int64(len(original)))
+	if err != nil {
+		t.Fatalf("gunzipLimited: %v", err)
+	}
+	if !bytes.Equal(got, original) {
+		t.Fatal("gunzipLimited returned unexpected payload")
+	}
+
+	if _, err := gunzipLimited(compressed.Bytes(), int64(len(original)-1)); err == nil {
+		t.Fatal("expected oversized gzip payload to be rejected")
+	}
+	if _, err := gunzipLimited(compressed.Bytes(), int64(len(original)+1)); err == nil {
+		t.Fatal("expected undersized declared size to be rejected")
+	}
+}
+
+func TestDecryptCompressedRoundTrip(t *testing.T) {
+	tempDir := t.TempDir()
+	withWorkingDir(t, tempDir, func() {
+		original := bytes.Repeat([]byte("compress-me-please"), 2048)
+		mustWriteFile(t, filepath.Join("src", "plain.txt"), original)
+
+		if err := Encrypt(EncryptOptions{
+			Password:      "pw-gzip-limit",
+			ContainerPath: "vault.tre",
+			Inputs:        []string{"src"},
+		}); err != nil {
+			t.Fatalf("encrypt failed: %v", err)
+		}
+
+		if err := os.RemoveAll("src"); err != nil {
+			t.Fatalf("remove src: %v", err)
+		}
+
+		if err := Decrypt(DecryptOptions{
+			Password:      "pw-gzip-limit",
+			ContainerPath: "vault.tre",
+		}); err != nil {
+			t.Fatalf("decrypt failed: %v", err)
+		}
+
+		assertFileContent(t, filepath.Join("src", "plain.txt"), original)
+	})
 }
 
 func TestReadFooterRejectsInvalidBounds(t *testing.T) {

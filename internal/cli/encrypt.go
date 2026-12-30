@@ -10,7 +10,7 @@ import (
 )
 
 type encryptOptions struct {
-	password     string
+	password     passwordFlags
 	remove       bool
 	secureRemove bool
 	file         string
@@ -73,7 +73,7 @@ func newEncryptCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVarP(&opts.password, "password", "p", "", "Password used for encryption")
+	addPasswordFlags(cmd, &opts.password)
 	cmd.Flags().BoolVarP(&opts.remove, "remove", "r", false, "Remove source paths after successful encryption")
 	cmd.Flags().BoolVar(&opts.secureRemove, "secure-remove", false, "Use Gutmann method (3 passes) for secure deletion; requires --remove")
 	cmd.Flags().StringVarP(&opts.file, "file", "f", "", "Target container file path (.tre); defaults to tresor.tre")

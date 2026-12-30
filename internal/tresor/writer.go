@@ -45,23 +45,6 @@ func (cw *containerWriter) finalPath(index uint32) string {
 	return fmt.Sprintf("%s.%03d", cw.basePath, index-1)
 }
 
-// switchContainer closes current and opens next container if needed
-// Returns (shouldSwitch, error)
-func (cw *containerWriter) checkSwitchContainer(dataSize int64) (bool, error) {
-	if cw.maxSize <= 0 {
-		return false, nil // No limit, stay in current container
-	}
-
-	// Calculate size after writing this data
-	projectedSize := cw.currentSize + dataSize
-	if projectedSize <= cw.maxSize {
-		return false, nil // Fits in current container
-	}
-
-	// Need to switch to next container
-	return true, nil
-}
-
 // ensureContainerOpen creates/opens the current container file
 func (cw *containerWriter) ensureContainerOpen() (*os.File, error) {
 	if cw.currentFile != nil {
@@ -120,15 +103,6 @@ func (cw *containerWriter) write(data []byte) error {
 	return nil
 }
 
-// seek returns current position in current container
-func (cw *containerWriter) seek(offset int64, whence int) (int64, error) {
-	f, err := cw.ensureContainerOpen()
-	if err != nil {
-		return 0, err
-	}
-	return f.Seek(offset, whence)
-}
-
 // getCurrentOffset returns the current write position in the current container
 func (cw *containerWriter) getCurrentOffset() (int64, error) {
 	f, err := cw.ensureContainerOpen()
@@ -141,18 +115,21 @@ func (cw *containerWriter) getCurrentOffset() (int64, error) {
 // close closes all container files
 func (cw *containerWriter) close() error {
 	var lastErr error
-	for _, f := range cw.files {
+	for idx, f := range cw.files {
 		if f != nil {
 			if err := f.Close(); err != nil {
 				lastErr = err
 			}
+			cw.files[idx] = nil
 		}
 	}
+	cw.currentFile = nil
 	return lastErr
 }
 
 // cleanup removes all temporary files
 func (cw *containerWriter) cleanup() {
+	_ = cw.close()
 	for _, tmpPath := range cw.tmpPaths {
 		_ = os.Remove(tmpPath)
 	}

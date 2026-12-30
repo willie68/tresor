@@ -1,14 +1,16 @@
 # tresor
 Small command-line tool for encrypting and decrypting directory trees into a `.tre` container file.
 
-Current release: `v0.15.1`
+Current release: `v0.16.0`
 
 ## Commands
 
 ### Global Flags
 
 Common flags available across all commands:
-- `-p, --password`: Password for encryption/decryption
+- `--password-stdin`: Read password from stdin
+- `--password-file`: Read password from the first line of a file
+- `-p, --password`: Deprecated password flag; exposes the password in the process list
 - `-f, --file`: Container file path (`.tre`)
 - `-r, --remove`: Remove source/container file after successful operation
 - `-h, --help`: Show help information
@@ -18,7 +20,7 @@ Common flags available across all commands:
 ```bash
 tresor encrypt --remove secrets\ secrets_old\
 tresor encrypt --file e:\temp\secretsfile.tre secrets\
-tresor encrypt -p mypass -f secretsfile.tre -r secrets\  # Using short flags
+tresor encrypt --password-file secret.txt -f secretsfile.tre -r secrets\
 ```
 
 If `--file` is omitted, `tresor.tre` in the current directory is used.
@@ -51,9 +53,9 @@ tresor encrypt --file e:\temp\secretsfile.tre --if-exists append --on-conflict r
 For automated scenarios with password:
 
 ```bash
-tresor encrypt --password <mein-passwort> --remove secrets\
-tresor encrypt -p <mein-passwort> -r secrets\  # Using short flags
-tresor encrypt --password <mein-passwort> --remove --secure-remove secrets\  # Secure deletion
+Get-Content secret.txt | tresor encrypt --password-stdin --remove secrets\
+tresor encrypt --password-file secret.txt --remove secrets\
+tresor encrypt --password-file secret.txt --remove --secure-remove secrets\
 ```
 
 #### Multi-Container Encryption
@@ -243,7 +245,14 @@ If `--file` is omitted, `tresor.tre` in the current directory is used.
 
 ### Password Handling
 
-The `--password` flag is optional. If omitted, you will be prompted to enter the password interactively. Use `--password` only for automated scenarios (scripts, CI/CD pipelines).
+If no password source is given, you will be prompted to enter the password interactively.
+
+For scripts and CI, use one of:
+- `--password-stdin`: read the password from stdin
+- `--password-file <path>`: read the first line of a file
+- `TRESOR_PASSWORD`: environment variable fallback
+
+`-p, --password` still works for compatibility, but prints a warning because the value is visible in the process list and shell history.
 
 ### Version
 

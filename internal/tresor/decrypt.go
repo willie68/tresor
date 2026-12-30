@@ -1,7 +1,6 @@
 package tresor
 
 import (
-	"compress/gzip"
 	"crypto/cipher"
 	"errors"
 	"fmt"
@@ -123,6 +122,9 @@ func decryptProcessEntry(cr *containerReader, aead cipher.AEAD, chunkSize uint32
 // - "\\input\\": matches files directly in root directory "input\\"
 
 func decryptFileEntry(cr *containerReader, aead cipher.AEAD, chunkSizeFromIndex uint32, target string, entry archiveEntry) error {
+	if err := validateChunkSize(chunkSizeFromIndex); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return fmt.Errorf("create parent directory for %q: %w", target, err)
 	}
@@ -209,20 +211,8 @@ func decryptFileEntry(cr *containerReader, aead cipher.AEAD, chunkSizeFromIndex 
 		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 			return fmt.Errorf("seek temp file for %q: %w", target, err)
 		}
-		zr, err := gzip.NewReader(tmp)
-		if err != nil {
-			return fmt.Errorf("create gzip reader for %q: %w", target, err)
-		}
-		written, err := io.Copy(out, zr)
-		closeErr := zr.Close()
-		if err != nil {
+		if err := copyGunzipLimited(out, tmp, entry.Size); err != nil {
 			return fmt.Errorf("decompress restored data for %q: %w", target, err)
-		}
-		if closeErr != nil {
-			return fmt.Errorf("finalize gzip stream for %q: %w", target, closeErr)
-		}
-		if written != entry.Size {
-			return fmt.Errorf("restored original size mismatch for %q: got %d want %d", target, written, entry.Size)
 		}
 	} else if restoredStored != entry.Size {
 		return fmt.Errorf("restored size mismatch for %q: got %d want %d", target, restoredStored, entry.Size)

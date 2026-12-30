@@ -11,7 +11,7 @@ import (
 )
 
 type decryptOptions struct {
-	password string
+	password passwordFlags
 	remove   bool
 	file     string
 	conflict string
@@ -66,7 +66,7 @@ func newDecryptCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVarP(&opts.password, "password", "p", "", "Password used for decryption")
+	addPasswordFlags(cmd, &opts.password)
 	cmd.Flags().BoolVarP(&opts.remove, "remove", "r", false, "Remove container file after successful decryption")
 	cmd.Flags().StringVarP(&opts.file, "file", "f", "", "Source container file path (.tre); defaults to tresor.tre")
 	cmd.Flags().StringVar(&opts.conflict, "on-conflict", "prompt", "Conflict behavior if target file exists: prompt|ignore|overwrite|rename")

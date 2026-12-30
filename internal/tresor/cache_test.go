@@ -2,7 +2,6 @@ package tresor
 
 import (
 	"testing"
-	"time"
 )
 
 var (
@@ -473,22 +472,16 @@ func TestEviction_MaxSize(t *testing.T) {
 func TestEviction_LeastRecentlyAccessed(t *testing.T) {
 	fc := NewFileCache(20)           // 20 bytes max
 	fc.Set("file1", []byte("12345")) // 5 bytes
-	time.Sleep(1 * time.Millisecond)
 	fc.Set("file2", []byte("67890")) // 5 bytes
-	time.Sleep(1 * time.Millisecond)
 	fc.Set("file3", []byte("abcde")) // 5 bytes
-	time.Sleep(1 * time.Millisecond)
 	// Total: 15 bytes
 
-	// Access file1 and file2 to update their accessed time
+	// Access file1 and file2 to update their access order
 	fc.Get("file1")
-	time.Sleep(1 * time.Millisecond)
 	fc.Get("file2")
-	time.Sleep(1 * time.Millisecond)
 
 	// Add file4 (5 bytes) - total would be 20
 	fc.Set("file4", []byte("fghij")) // 5 bytes
-	time.Sleep(1 * time.Millisecond)
 
 	if fc.Size() != 20 {
 		t.Errorf("expected size 20, got %d", fc.Size())

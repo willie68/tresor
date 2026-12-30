@@ -124,8 +124,8 @@ func (cr *containerReader) readIndex(password string) (containerHeader, archiveI
 		return containerHeader{}, archiveIndex{}, fmt.Errorf("unmarshal index: %w", err)
 	}
 
-	if index.ChunkSize == 0 {
-		return containerHeader{}, archiveIndex{}, errors.New("invalid chunk size in index")
+	if err := validateChunkSize(index.ChunkSize); err != nil {
+		return containerHeader{}, archiveIndex{}, err
 	}
 
 	return cr.mainHdr, index, nil

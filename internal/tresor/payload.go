@@ -152,6 +152,50 @@ func openUncompressedPayload(sourcePath string, originalSize int64) (preparedPay
 	}, nil
 }
 
+func copyGunzipLimited(dst io.Writer, src io.Reader, expectedSize int64) error {
+	if expectedSize < 0 {
+		return errors.New("invalid decompressed size")
+	}
+
+	zr, err := gzip.NewReader(src)
+	if err != nil {
+		return fmt.Errorf("create gzip reader: %w", err)
+	}
+
+	written, copyErr := io.Copy(dst, io.LimitReader(zr, expectedSize))
+	if copyErr != nil {
+		_ = zr.Close()
+		return copyErr
+	}
+	if written != expectedSize {
+		_ = zr.Close()
+		return fmt.Errorf("decompressed size mismatch: got %d want %d", written, expectedSize)
+	}
+
+	var extra [1]byte
+	n, readErr := zr.Read(extra[:])
+	if n > 0 {
+		_ = zr.Close()
+		return fmt.Errorf("decompressed data exceeds declared size %d", expectedSize)
+	}
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		_ = zr.Close()
+		return readErr
+	}
+	if err := zr.Close(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func gunzipLimited(data []byte, expectedSize int64) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := copyGunzipLimited(&buf, bytes.NewReader(data), expectedSize); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 func compressIfSmaller(r io.Reader, w io.Writer, originalSize int64) error {
 	zw, err := gzip.NewWriterLevel(&capWriter{w: w, limit: originalSize}, gzip.BestSpeed)
 	if err != nil {
