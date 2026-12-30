@@ -8,10 +8,22 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var skipUpdateCheck bool
+
 var rootCmd = &cobra.Command{
 	Use:   "tresor",
 	Short: "Encrypt and decrypt directory trees into a container file",
 	Long:  "tresor is a CLI stub that will recursively encrypt and decrypt directory trees into a .tre container file.",
+	PersistentPreRun: func(cmd *cobra.Command, args []string) {
+		if skipUpdateCheck {
+			return
+		}
+		checkForUpdate()
+	},
+}
+
+func init() {
+	rootCmd.PersistentFlags().BoolVar(&skipUpdateCheck, "skip-update-check", false, "Skip the GitHub update check at startup")
 }
 
 func Execute() {

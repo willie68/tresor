@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.17.0 (2026-12-30)
+- Check GitHub at startup for a newer release and print a link to the release page
+- Add `--skip-update-check` to skip the update check
+
 ## v0.16.0 (2026-12-30)
 - Security: reject unauthenticated KDF header values before Argon2
 - Security: bound gzip restore/mount output to the declared file size

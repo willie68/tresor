@@ -1,7 +1,7 @@
 # tresor
 Small command-line tool for encrypting and decrypting directory trees into a `.tre` container file.
 
-Current release: `v0.16.0`
+Current release: `v0.17.0`
 
 ## Commands
 
@@ -14,6 +14,7 @@ Common flags available across all commands:
 - `-f, --file`: Container file path (`.tre`)
 - `-r, --remove`: Remove source/container file after successful operation
 - `-h, --help`: Show help information
+- `--skip-update-check`: Skip the GitHub update check at startup
 
 ### Encrypt
 
@@ -261,6 +262,19 @@ tresor version
 ```
 
 Shows version, a short about text, and a license hint.
+
+### Update Check
+
+At startup, tresor checks GitHub for a newer release. If a newer version exists, it prints a notice and a clickable link to the matching GitHub release page.
+
+If GitHub is unreachable or the check fails for any other reason, tresor continues without a message. Local `dev` builds skip the check.
+
+To skip the check explicitly:
+
+```bash
+tresor --skip-update-check version
+tresor encrypt --skip-update-check --password-file secret.txt secrets\
+```
 
 ## Changelog
 
