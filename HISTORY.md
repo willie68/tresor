@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.17.1 (2026-12-30)
+- Ship third-party license texts in release archives
+- Show the WinFsp copyright notice in `tresor version` and the README
+- Document that the testdata photographs are the author's own and released for this repository
+
 ## v0.17.0 (2026-12-30)
 - Check GitHub at startup for a newer release and print a link to the release page
 - Add `--skip-update-check` to skip the update check

@@ -31,6 +31,10 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_LICENSES
 
 checksum:
   name_template: checksums.txt

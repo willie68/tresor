@@ -1,7 +1,7 @@
 # tresor
 Small command-line tool for encrypting and decrypting directory trees into a `.tre` container file.
 
-Current release: `v0.17.0`
+Current release: `v0.17.1`
 
 ## Commands
 
@@ -214,6 +214,8 @@ Mount a tresor container as a read-only filesystem using FUSE (Filesystem in Use
 **Requirements:**
 
 - **Windows**: [WinFSP](https://github.com/winfsp/winfsp/releases) must be installed
+- WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos
+- WinFsp repository: https://github.com/winfsp/winfsp
 
 **Options:**
 
@@ -261,7 +263,7 @@ For scripts and CI, use one of:
 tresor version
 ```
 
-Shows version, a short about text, and a license hint.
+Shows version, a short about text, the MIT license hint, and the WinFsp copyright notice.
 
 ### Update Check
 
@@ -377,3 +379,18 @@ goreleaser release --snapshot --clean
 ```
 
 Dev builds show version `dev` by default.
+
+## Licenses
+
+tresor is licensed under the MIT License. See [LICENSE](LICENSE).
+
+Third-party components linked into the binary are listed in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). Release archives include that file together with `LICENSE` and `README.md`.
+
+On Windows, `tresor mount` uses WinFsp:
+
+WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos  
+https://github.com/winfsp/winfsp
+
+## Test Data
+
+The JPEG files under `testdata/input/Bilder` are the author's own photographs. They are released for use with this repository.
